@@ -1,7 +1,7 @@
 import { CartesianGrid, Line, LineChart, ReferenceLine, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
 import type { EpochPoint } from '../../domain/training';
-import { fmtInt } from '../../lib/format';
-import { Placeholder } from '../layout/Panel';
+import { useI18n } from '../../i18n/I18nProvider';
+import { Placeholder } from '../layout/Blocks';
 import { ChartFrame } from './ChartFrame';
 
 interface Props {
@@ -15,29 +15,29 @@ interface Props {
 const LINE = '#0284c7';
 const THRESH = '#f59e0b';
 
-const fmtError = (v: number) => (v >= 0.01 ? v.toFixed(3) : v.toExponential(1));
-
 export function TrainingCurveChart({ curve, errorThresh, running, onExported, onExportFailed }: Props) {
+  const { t, f } = useI18n();
   const errors = curve.map((p) => p.error).filter((e) => e > 0);
   if (errorThresh) errors.push(errorThresh);
   const lo = errors.length ? Math.min(...errors) * 0.8 : 0.001;
   const hi = errors.length ? Math.max(...errors) * 1.2 : 1;
+  const fmtError = (v: number) => (v >= 0.01 ? f.num(v, 3) : f.sci(v));
 
   return (
     <ChartFrame
-      title="Training error by epoch"
-      description="Mean squared error on the training set (log scale). The dashed line is the early-stop threshold."
+      title={t.charts.curveTitle}
+      description={t.charts.curveHint}
       fileBase="training-curve"
       legend={[
-        { label: 'Training error', color: LINE },
-        { label: 'Error threshold', color: THRESH },
+        { label: t.charts.curveLegendError, color: LINE },
+        { label: t.charts.curveLegendThresh, color: THRESH },
       ]}
       hasData={curve.length > 0}
       onExported={onExported}
       onExportFailed={onExportFailed}
       placeholder={
-        <Placeholder title={running ? 'Waiting for the first epochs…' : 'Training curve will appear here'} className="h-64">
-          Click <b>Train network</b> (step 3). The curve updates live while the Web Worker trains.
+        <Placeholder title={running ? t.charts.curveWaiting : t.charts.curveEmpty} className="h-64">
+          {t.charts.curveEmptyBody}
         </Placeholder>
       }
     >
@@ -48,10 +48,10 @@ export function TrainingCurveChart({ curve, errorThresh, running, onExported, on
             dataKey="iteration"
             type="number"
             domain={[0, 'dataMax']}
-            tickFormatter={fmtInt}
+            tickFormatter={f.int}
             stroke="#64748b"
             fontSize={11}
-            label={{ value: 'Epoch', position: 'insideBottom', offset: -10, fill: '#64748b', fontSize: 11 }}
+            label={{ value: t.charts.epoch, position: 'insideBottom', offset: -10, fill: '#64748b', fontSize: 11 }}
           />
           <YAxis
             scale="log"
@@ -61,9 +61,9 @@ export function TrainingCurveChart({ curve, errorThresh, running, onExported, on
             stroke="#64748b"
             fontSize={11}
             width={56}
-            label={{ value: 'Error', angle: -90, position: 'insideLeft', fill: '#64748b', fontSize: 11 }}
+            label={{ value: t.charts.error, angle: -90, position: 'insideLeft', fill: '#64748b', fontSize: 11 }}
           />
-          <Tooltip formatter={(v) => [Number(v).toFixed(5), 'Error']} labelFormatter={(l) => `Epoch ${fmtInt(Number(l))}`} />
+          <Tooltip formatter={(v) => [f.num(Number(v), 5), t.charts.error]} labelFormatter={(l) => t.charts.epochN(f.int(Number(l)))} />
           {errorThresh && <ReferenceLine y={errorThresh} stroke={THRESH} strokeDasharray="6 4" />}
           <Line type="monotone" dataKey="error" stroke={LINE} strokeWidth={2} dot={false} isAnimationActive={false} />
         </LineChart>

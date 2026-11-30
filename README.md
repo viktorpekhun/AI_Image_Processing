@@ -19,21 +19,21 @@ Requires Node 20.19+ or 22.12+. `.npmrc` sets `legacy-peer-deps=true` so brain.j
 
 React 19 + TypeScript 5.9 + Vite 8 · brain.js 2.0.0-beta.24 · Web Workers (module workers) · Recharts · Tailwind CSS 4.
 
-## Features
+## Pages
 
-| Requirement | Where |
-|---|---|
-| Data generation, >250 sequences (default 3 × 120) | Step 1 *Dataset* — runs in `generator.worker.ts` |
-| Data grouping / choosing classes for training | Step 2 *Training data groups*; class tabs in *Dataset overview* |
-| Epochs and learning rate controls (+ error threshold, hidden layers, test share) | Step 3 *Neural network training* |
-| Classify a 4-number sequence | Step 4 *Classify a sequence* |
-| Real progress bar (sequences / epochs reported by the worker) | Steps 1 and 3 |
-| Execution timer (measured inside the worker) | Steps 1 and 3 |
-| Operation log (UI + save as TXT) | *Operation log* |
-| Info icon with dataset / model details | ⓘ buttons in the header, *Dataset overview*, *Training results*, *Benchmark* |
-| Save results | Dataset CSV/JSON, model JSON, curve CSV, metrics CSV, log TXT, chart PNGs |
-| Load data | *Load CSV / JSON…* (accepts the app's own exports) |
-| Parallelism evidence | *Parallelism benchmark*: same job in a worker vs on the main thread |
+The app has three pages (hash routes, so Back/Forward and bookmarks work) and a log sidebar. Each page has its settings in a left column and its results on the right, and each page saves only its own results.
+
+| Page | Settings (left) | Work area (right) | Save |
+|---|---|---|---|
+| **1 Dataset** `#/dataset`  | sequences per class, seed, Generate / Cancel, Load CSV / JSON, progress bar, timer | summary, class map, sequence table grouped by class, ⓘ dataset details | CSV, JSON, class map PNG |
+| **2 Training** `#/training`  | class groups used for training, epochs, learning rate, error threshold, hidden layers, test share, Train / Cancel, progress bar, timer | live error curve, accuracy, confusion matrix with precision / recall / F1, ⓘ model details | model JSON, curve CSV, metrics CSV, curve PNG |
+| **3 Classify** `#/classify`  | 4 RR intervals, examples, random sequence from the dataset | predicted rhythm, output scores, beat chart against the class bands | beat chart PNG |
+
+- **Header:** page tabs with a short status (dataset size, live training %, test accuracy), a busy indicator, the **Logs** button with an unread count (red when it includes warnings or errors) and ⓘ About.
+- **Log sidebar:** opens from the Logs button, closes with ×, Esc or the button. It does not block the page, so the log can be watched while training. Filter by level, save as TXT, clear.
+- Generation and training run in Web Workers owned by the app shell, so a job keeps running while you switch pages; the tab shows its progress.
+- **Languages:** English and Ukrainian, switched with the dropdown at the right of the header. The first visit follows the browser language; the choice is remembered. Numbers, percentages and durations use the selected locale (`95.8%` / `95,8%`, `2.37 s` / `2,37 с`), and Ukrainian text uses proper plural forms. Log entries are stored language-neutral, so switching the language re-translates the whole log, including the saved TXT. Exported CSV/JSON data stays in English.
+- Pages that cannot be used yet (Training without data, Classify without a model) say why and link to the page that unlocks them.
 
 ## Algorithm
 
@@ -55,15 +55,19 @@ React 19 + TypeScript 5.9 + Vite 8 · brain.js 2.0.0-beta.24 · Web Workers (mod
 
 ```
 src/
-  domain/      pure logic: classes, generator, normalize, split, metrics, training, benchmark
+  domain/      pure logic: classes, generator, normalize, split, metrics, training
   workers/     generator.worker.ts, trainer.worker.ts, typed message protocol, factories
-  hooks/       useWorkerChannel (generic), useGenerator, useTrainer
+  hooks/       useWorkerChannel (generic), useGenerator, useTrainer, useHashRoute
+  i18n/        en.ts (reference dictionary), uk.ts (typed against it), locale-aware formatting, provider
   state/       appReducer (single useReducer), form parsing/validation
-  components/  panels, charts, controls, layout
+  pages/       DatasetPage, TrainingPage, ClassifyPage
+  components/  dataset/, training/, log/ (sidebar), charts/, controls/, layout/ (header, page layout)
   export/      CSV / JSON / PNG export, dataset import
 ```
 
-## Measured results (headless Edge, production build, default settings)
+## Why Web Workers (measured during development, headless Edge, production build)
+
+The same training job was run once in a worker and once directly on the main thread:
 
 | | Web Worker | Main thread |
 |---|---|---|

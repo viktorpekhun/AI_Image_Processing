@@ -1,4 +1,4 @@
-import { fmtInt } from '../../lib/format';
+import { useI18n } from '../../i18n/I18nProvider';
 import type { Progress } from '../../state/appReducer';
 
 interface ProgressBarProps {
@@ -12,11 +12,12 @@ interface ProgressBarProps {
 
 /** Determinate progress driven by real counts reported by the worker — never an endless spinner. */
 export function ProgressBar({ label, progress, running, unit, idleText }: ProgressBarProps) {
+  const { f } = useI18n();
   const pct = progress && progress.total > 0 ? Math.min(100, (progress.current / progress.total) * 100) : 0;
   const complete = !running && progress !== null && pct >= 100;
   const barColor = running ? 'bg-sky-500' : complete ? 'bg-emerald-500' : 'bg-amber-400';
   const text = progress
-    ? `${fmtInt(progress.current)} / ${fmtInt(progress.total)} ${unit} (${pct.toFixed(0)}%)`
+    ? `${f.int(progress.current)} / ${f.int(progress.total)} ${unit} (${f.pct(Math.floor(pct) / 100, 0)})`
     : idleText;
 
   return (
@@ -32,7 +33,7 @@ export function ProgressBar({ label, progress, running, unit, idleText }: Progre
         aria-valuemax={100}
         aria-valuenow={Math.round(pct)}
         aria-valuetext={text}
-        className="h-2.5 w-full overflow-hidden rounded-full bg-slate-100"
+        className="h-2.5 w-full overflow-hidden rounded-full bg-slate-200"
       >
         <div className={`h-full rounded-full transition-[width] duration-150 ease-out ${barColor}`} style={{ width: `${pct}%` }} />
       </div>

@@ -34,7 +34,7 @@ export function useTrainer(dispatch: Dispatch<Action>) {
     }
     if (msg.type === 'trainer:error' && msg.requestId === predictId.current) {
       predictId.current = null;
-      dispatch({ type: 'LOG', level: 'error', message: `Classification failed: ${msg.message}` });
+      dispatch({ type: 'LOG', level: 'error', message: { key: 'predictFailed', message: msg.message } });
       return;
     }
     const run = active.current;

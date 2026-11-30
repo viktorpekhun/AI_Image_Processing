@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { fmtDuration } from '../../lib/format';
+import { useI18n } from '../../i18n/I18nProvider';
 
 interface ElapsedTimerProps {
   label: string;
@@ -11,6 +11,7 @@ interface ElapsedTimerProps {
 
 /** Ticks live while a job runs, then freezes on the worker-measured duration. */
 export function ElapsedTimer({ label, running, startedAt, elapsedMs }: ElapsedTimerProps) {
+  const { t, f } = useI18n();
   const [now, setNow] = useState(() => Date.now());
 
   useEffect(() => {
@@ -21,11 +22,11 @@ export function ElapsedTimer({ label, running, startedAt, elapsedMs }: ElapsedTi
 
   const value = running && startedAt !== null ? Math.max(0, now - startedAt) : elapsedMs;
   return (
-    <div className="flex items-center justify-between rounded-md bg-slate-50 px-2.5 py-1.5 text-xs" aria-live="off">
+    <div className="flex items-center justify-between rounded-md border border-slate-200 bg-white px-3 py-2 text-xs" aria-live="off">
       <span className="text-slate-500">{label}</span>
       <span className={`font-mono font-semibold tabular-nums ${running ? 'text-sky-700' : 'text-slate-800'}`}>
-        {value === null ? '—' : fmtDuration(value)}
-        {running && <span className="ml-1 font-sans font-normal text-slate-400">running…</span>}
+        {value === null ? '—' : f.duration(value)}
+        {running && <span className="ml-1 font-sans font-normal text-slate-400">{t.common.running}</span>}
       </span>
     </div>
   );

@@ -1,4 +1,13 @@
 import { RHYTHM_CLASSES, RR_DOMAIN, type RhythmClass, type RRSequence, type Sample } from '../domain/classes';
+import type { ImportFailure } from '../i18n/messages';
+
+/** A load failure with a language-neutral reason. */
+export class ImportError extends Error {
+  constructor(readonly reason: ImportFailure) {
+    super(reason.code);
+    this.name = 'ImportError';
+  }
+}
 
 export interface ImportResult {
   samples: Sample[];
@@ -17,13 +26,18 @@ function toSequence(values: unknown[]): RRSequence | null {
 }
 
 function fromJson(text: string): ImportResult {
-  const data: unknown = JSON.parse(text);
+  let data: unknown;
+  try {
+    data = JSON.parse(text);
+  } catch {
+    throw new ImportError({ code: 'invalidJson' });
+  }
   const rows: unknown[] = Array.isArray(data)
     ? data
     : data && typeof data === 'object' && Array.isArray((data as { samples?: unknown }).samples)
       ? (data as { samples: unknown[] }).samples
       : [];
-  if (rows.length === 0) throw new Error('JSON must be an exported dataset or an array of { rr, label } objects');
+  if (rows.length === 0) throw new ImportError({ code: 'jsonShape' });
   const samples: Sample[] = [];
   let skipped = 0;
   for (const row of rows) {
@@ -41,7 +55,7 @@ function fromCsv(text: string): ImportResult {
   const header = (lines.shift() ?? '').split(/[,;]/).map((h) => h.trim().toLowerCase());
   const rrCols = [1, 2, 3, 4].map((i) => header.findIndex((h) => h === `rr${i}` || h === `rr${i}_ms`));
   const labelCol = header.indexOf('label');
-  if (rrCols.some((c) => c < 0) || labelCol < 0) throw new Error('CSV needs columns rr1..rr4 (or rr1_ms..rr4_ms) and label');
+  if (rrCols.some((c) => c < 0) || labelCol < 0) throw new ImportError({ code: 'csvColumns' });
   const samples: Sample[] = [];
   let skipped = 0;
   for (const line of lines) {
@@ -55,11 +69,11 @@ function fromCsv(text: string): ImportResult {
 }
 
 export async function importDatasetFile(file: File): Promise<ImportResult> {
-  if (file.size > MAX_IMPORT_BYTES) throw new Error(`File is larger than ${MAX_IMPORT_BYTES / 1024 / 1024} MB`);
+  if (file.size > MAX_IMPORT_BYTES) throw new ImportError({ code: 'tooLarge', maxMb: MAX_IMPORT_BYTES / 1024 / 1024 });
   const text = await file.text();
   const ext = file.name.toLowerCase().split('.').pop();
   const result = ext === 'json' ? fromJson(text) : ext === 'csv' ? fromCsv(text) : null;
-  if (!result) throw new Error('Unsupported file type. Choose a .csv or .json file.');
-  if (result.samples.length === 0) throw new Error('No valid sequences found in the file');
+  if (!result) throw new ImportError({ code: 'unsupportedType' });
+  if (result.samples.length === 0) throw new ImportError({ code: 'noValidRows' });
   return result;
 }

@@ -1,22 +1,23 @@
 import { CLASS_SPECS, RHYTHM_CLASSES } from '../../domain/classes';
 import type { EvaluationResult } from '../../domain/metrics';
-import { fmtPct } from '../../lib/format';
+import { useI18n } from '../../i18n/I18nProvider';
 
 /** 3×3 table (rows = actual, columns = predicted); cell shade = share of the row. */
 export function ConfusionMatrix({ evaluation }: { evaluation: EvaluationResult }) {
+  const { t, f, cls } = useI18n();
   return (
-    <div className="space-y-3">
+    <div className="max-w-3xl space-y-4">
       <div className="overflow-x-auto">
         <table className="w-full min-w-[22rem] border-separate border-spacing-1 text-xs">
-          <caption className="mb-1 text-left text-[11px] text-slate-500">Rows: actual class · Columns: predicted class · Test set only</caption>
+          <caption className="sr-only">{t.charts.matrixCaption}</caption>
           <thead>
             <tr>
               <th className="text-left font-medium text-slate-500" scope="col">
-                Actual ↓ / Predicted →
+                {t.charts.matrixCorner}
               </th>
               {RHYTHM_CLASSES.map((p) => (
                 <th key={p} scope="col" className="px-1 font-medium" style={{ color: CLASS_SPECS[p].color }}>
-                  {CLASS_SPECS[p].displayName}
+                  {cls(p)}
                 </th>
               ))}
             </tr>
@@ -27,22 +28,21 @@ export function ConfusionMatrix({ evaluation }: { evaluation: EvaluationResult }
               return (
                 <tr key={a}>
                   <th scope="row" className="pr-2 text-left font-medium" style={{ color: CLASS_SPECS[a].color }}>
-                    {CLASS_SPECS[a].displayName}
+                    {cls(a)}
                   </th>
                   {RHYTHM_CLASSES.map((p) => {
                     const n = evaluation.matrix[a][p];
                     const share = rowTotal ? n / rowTotal : 0;
-                    const diagonal = a === p;
-                    const rgb = diagonal ? '16, 185, 129' : '239, 68, 68';
+                    const rgb = a === p ? '16, 185, 129' : '239, 68, 68';
                     return (
                       <td
                         key={p}
                         className="h-11 rounded-md text-center tabular-nums"
                         style={{ backgroundColor: n ? `rgba(${rgb}, ${0.12 + share * 0.6})` : '#f8fafc' }}
-                        title={`${CLASS_SPECS[a].displayName} predicted as ${CLASS_SPECS[p].displayName}: ${n} of ${rowTotal}`}
+                        title={t.charts.matrixCell(cls(a), cls(p), n, rowTotal)}
                       >
                         <div className="text-sm font-semibold text-slate-900">{n}</div>
-                        <div className="text-[10px] text-slate-600">{rowTotal ? fmtPct(share, 0) : '—'}</div>
+                        <div className="text-[10px] text-slate-600">{rowTotal ? f.pct(share, 0) : '—'}</div>
                       </td>
                     );
                   })}
@@ -55,15 +55,15 @@ export function ConfusionMatrix({ evaluation }: { evaluation: EvaluationResult }
       <table className="w-full text-xs">
         <thead>
           <tr className="text-left text-slate-500">
-            <th className="font-medium">Class</th>
-            <th className="font-medium" title="Of everything predicted as this class, how much was right">
-              Precision
+            <th className="font-medium">{t.charts.colClass}</th>
+            <th className="font-medium" title={t.charts.precisionTitle}>
+              {t.charts.precision}
             </th>
-            <th className="font-medium" title="Of everything that really is this class, how much was found">
-              Recall
+            <th className="font-medium" title={t.charts.recallTitle}>
+              {t.charts.recall}
             </th>
-            <th className="font-medium">F1</th>
-            <th className="font-medium">Test samples</th>
+            <th className="font-medium">{t.charts.f1}</th>
+            <th className="font-medium">{t.charts.support}</th>
           </tr>
         </thead>
         <tbody className="tabular-nums">
@@ -72,11 +72,11 @@ export function ConfusionMatrix({ evaluation }: { evaluation: EvaluationResult }
             return (
               <tr key={c} className="border-t border-slate-100">
                 <td className="py-1 font-medium" style={{ color: CLASS_SPECS[c].color }}>
-                  {CLASS_SPECS[c].displayName}
+                  {cls(c)}
                 </td>
-                <td>{fmtPct(m.precision)}</td>
-                <td>{fmtPct(m.recall)}</td>
-                <td>{fmtPct(m.f1)}</td>
+                <td>{f.pct(m.precision)}</td>
+                <td>{f.pct(m.recall)}</td>
+                <td>{f.pct(m.f1)}</td>
                 <td>{m.support}</td>
               </tr>
             );

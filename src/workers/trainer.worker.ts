@@ -11,7 +11,6 @@ async function train(msg: Extract<TrainerRequest, { type: 'train' }>) {
   activeId = requestId;
   cancelRequested = false;
   const outcome = await trainNetwork(msg.samples, msg.config, {
-    yieldBetweenSlices: true,
     progressIntervalMs: PROGRESS_INTERVAL_MS,
     shouldCancel: () => cancelRequested || activeId !== requestId,
     onStarted: (trainCount, testCount) => ctx.postMessage({ type: 'train:started', requestId, trainCount, testCount }),

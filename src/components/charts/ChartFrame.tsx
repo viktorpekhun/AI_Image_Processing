@@ -1,6 +1,7 @@
 import { useRef, useState, type ReactNode } from 'react';
 import { downloadBlob, timestampedName } from '../../export/download';
 import { svgElementToPng } from '../../export/png';
+import { useI18n } from '../../i18n/I18nProvider';
 import { Button } from '../controls/Button';
 import { ImageIcon } from '../icons';
 
@@ -24,6 +25,7 @@ interface ChartFrameProps {
 }
 
 export function ChartFrame({ title, description, fileBase, legend = [], hasData, placeholder, onExported, onExportFailed, children }: ChartFrameProps) {
+  const { t } = useI18n();
   const bodyRef = useRef<HTMLDivElement>(null);
   const [busy, setBusy] = useState(false);
 
@@ -45,13 +47,13 @@ export function ChartFrame({ title, description, fileBase, legend = [], hasData,
 
   return (
     <figure className="min-w-0">
-      <div className="mb-2 flex items-start justify-between gap-2">
+      <div className="mb-3 flex items-start justify-between gap-2">
         <figcaption className="min-w-0">
-          <p className="text-xs font-semibold text-slate-800">{title}</p>
-          {description && <p className="text-[11px] text-slate-500">{description}</p>}
+          <h2 className="text-base font-semibold text-slate-900">{title}</h2>
+          {description && <p className="mt-0.5 text-xs text-slate-500">{description}</p>}
         </figcaption>
-        <Button size="sm" variant="ghost" icon={<ImageIcon />} disabled={!hasData || busy} onClick={savePng} title={hasData ? `Save "${title}" as a PNG image` : 'Nothing to export yet'}>
-          Save PNG
+        <Button size="sm" variant="ghost" className="shrink-0 whitespace-nowrap" icon={<ImageIcon />} disabled={!hasData || busy} onClick={savePng} title={hasData ? t.common.savePngTitle(title) : t.common.nothingToExport}>
+          {t.common.savePng}
         </Button>
       </div>
       {legend.length > 0 && hasData && (

@@ -2,6 +2,7 @@ import { RHYTHM_CLASSES, type Sample } from '../domain/classes';
 import type { EvaluationResult } from '../domain/metrics';
 import { sequenceStats } from '../domain/stats';
 import type { EpochPoint } from '../domain/training';
+import type { LogMessage } from '../i18n/messages';
 import type { LogEntry } from '../state/appReducer';
 
 /* CRLF + UTF-8 BOM so the files open correctly in Excel on Windows. */
@@ -43,6 +44,7 @@ export function evaluationToCsv(e: EvaluationResult): string {
   ]);
 }
 
-export function logToText(log: readonly LogEntry[]): string {
-  return log.map((e) => `${new Date(e.at).toISOString()}  ${e.level.toUpperCase().padEnd(7)}  ${e.message}`).join(EOL) + EOL;
+/** The log in the current UI language; `text` renders one message. */
+export function logToText(log: readonly LogEntry[], text: (m: LogMessage) => string): string {
+  return log.map((e) => `${new Date(e.at).toISOString()}  ${e.level.toUpperCase().padEnd(7)}  ${text(e.message)}`).join(EOL) + EOL;
 }

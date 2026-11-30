@@ -66,9 +66,13 @@ export const CloseIcon = (p: IconProps) => (
     <path d="M6 6l12 12M18 6 6 18" />
   </Svg>
 );
-export const GaugeIcon = (p: IconProps) => (
+export const LogIcon = (p: IconProps) => (
   <Svg {...p}>
-    <path d="M12 14l4-4" />
-    <path d="M3.3 19a10 10 0 1 1 17.4 0" />
+    <path d="M8 6h12M8 12h12M8 18h12M4 6h.01M4 12h.01M4 18h.01" />
+  </Svg>
+);
+export const ArrowRightIcon = (p: IconProps) => (
+  <Svg {...p}>
+    <path d="M5 12h14M13 6l6 6-6 6" />
   </Svg>
 );

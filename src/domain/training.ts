@@ -36,11 +36,6 @@ export interface TrainHooks {
   onStarted?: (trainCount: number, testCount: number) => void;
   onProgress?: (p: TrainProgress) => void;
   shouldCancel?: () => boolean;
-  /**
-   * true  – await a macrotask between slices so pending messages (cancel) are delivered.
-   * false – run every slice back to back; blocks the calling thread (used by the benchmark).
-   */
-  yieldBetweenSlices: boolean;
   /** Minimum wall-clock gap between onProgress calls. */
   progressIntervalMs: number;
 }
@@ -124,7 +119,8 @@ export async function trainNetwork(samples: readonly Sample[], config: TrainConf
       break;
     }
     report(false);
-    if (hooks.yieldBetweenSlices) await yieldToEventLoop();
+    // Let pending messages (cancel) be delivered between slices.
+    await yieldToEventLoop();
     if (hooks.shouldCancel?.()) {
       status = 'cancelled';
       break;

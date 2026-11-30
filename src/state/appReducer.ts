@@ -1,7 +1,7 @@
-import { CLASS_SPECS, RHYTHM_CLASSES, type RhythmClass, type RRSequence, type Sample } from '../domain/classes';
+import { RHYTHM_CLASSES, type RhythmClass, type RRSequence, type Sample } from '../domain/classes';
 import type { Prediction } from '../domain/normalize';
 import type { EpochPoint, NetworkJSON, TrainConfig, TrainOutcome } from '../domain/training';
-import { fmtDuration, fmtInt, fmtNum, fmtPct } from '../lib/format';
+import type { ClassCounts, LogMessage, PresetSource } from '../i18n/messages';
 
 /* ------------------------------------------------------------------ types */
 
@@ -11,7 +11,8 @@ export interface LogEntry {
   id: number;
   at: number;
   level: LogLevel;
-  message: string;
+  /** Language-neutral; turned into text in the current language when shown or saved. */
+  message: LogMessage;
 }
 
 export interface Progress {
@@ -21,7 +22,7 @@ export interface Progress {
 
 export interface JobState {
   running: boolean;
-  /** Date.now() when the job started — drives the live timer. */
+  /** Date.now() when the job started; drives the live timer. */
   startedAt: number | null;
   /** Authoritative duration measured inside the worker. */
   elapsedMs: number | null;
@@ -92,9 +93,9 @@ export type Action =
   | { type: 'TRAIN_CANCEL_FORCED' }
   | { type: 'TRAIN_FAILED'; message: string }
   | { type: 'INFERENCE_INPUT_CHANGED'; index: number; value: string }
-  | { type: 'INFERENCE_PRESET'; rr: RRSequence; source: string; expected: RhythmClass | null }
+  | { type: 'INFERENCE_PRESET'; rr: RRSequence; source: PresetSource; expected: RhythmClass | null }
   | { type: 'PREDICTED'; rr: RRSequence; prediction: Prediction; elapsedMs: number }
-  | { type: 'LOG'; level: LogLevel; message: string }
+  | { type: 'LOG'; level: LogLevel; message: LogMessage }
   | { type: 'LOG_CLEARED' };
 
 /* -------------------------------------------------------------- initial */
@@ -126,16 +127,16 @@ export const initialState: AppState = {
 
 const MAX_LOG = 500;
 
-function withLog(state: AppState, level: LogLevel, message: string): AppState {
+function withLog(state: AppState, level: LogLevel, message: LogMessage): AppState {
   const entry: LogEntry = { id: state.logSeq + 1, at: Date.now(), level, message };
   const log = state.log.length >= MAX_LOG ? [...state.log.slice(1 - MAX_LOG), entry] : [...state.log, entry];
   return { ...state, log, logSeq: entry.id };
 }
 
-const classNames = (classes: readonly RhythmClass[]) => classes.map((c) => CLASS_SPECS[c].displayName).join(', ');
-
-function countByClass(samples: readonly Sample[]): string {
-  return RHYTHM_CLASSES.map((c) => `${CLASS_SPECS[c].displayName} ${fmtInt(samples.filter((s) => s.label === c).length)}`).join(', ');
+function countByClass(samples: readonly Sample[]): ClassCounts {
+  const counts = {} as ClassCounts;
+  for (const c of RHYTHM_CLASSES) counts[c] = samples.filter((s) => s.label === c).length;
+  return counts;
 }
 
 /** A new dataset makes the trained model and the previous training run meaningless. */
@@ -163,7 +164,7 @@ export function appReducer(state: AppState, action: Action): AppState {
       return withLog(
         { ...state, generation: { running: true, startedAt: Date.now(), elapsedMs: null, progress: { current: 0, total: action.total } } },
         'info',
-        `Generation started: ${fmtInt(action.total)} sequences, seed ${action.seed} (Web Worker).`,
+        { key: 'genStarted', total: action.total, seed: action.seed },
       );
 
     case 'GEN_PROGRESS':
@@ -187,25 +188,24 @@ export function appReducer(state: AppState, action: Action): AppState {
           progress: { current: action.samples.length, total: action.samples.length },
         },
       };
-      const invalidated = state.model ? ' Previous model discarded (trained on old data).' : '';
-      return withLog(
-        done,
-        'success',
-        `Generated ${fmtInt(action.samples.length)} sequences in ${fmtDuration(action.elapsedMs)} (${countByClass(action.samples)}).${invalidated}`,
-      );
+      return withLog(done, 'success', {
+        key: 'genDone',
+        count: action.samples.length,
+        elapsedMs: action.elapsedMs,
+        counts: countByClass(action.samples),
+        modelDiscarded: state.model !== null,
+      });
     }
 
     case 'GEN_CANCELLED':
       return withLog(
         { ...state, generation: { ...state.generation, running: false, elapsedMs: action.elapsedMs } },
         'warn',
-        action.forced
-          ? 'Generation cancelled: worker did not respond in time and was restarted.'
-          : `Generation cancelled after ${fmtInt(action.produced)} sequences; previous dataset kept.`,
+        action.forced ? { key: 'genCancelForced' } : { key: 'genCancelled', produced: action.produced },
       );
 
     case 'GEN_FAILED':
-      return withLog({ ...state, generation: { ...state.generation, running: false } }, 'error', `Generation failed: ${action.message}`);
+      return withLog({ ...state, generation: { ...state.generation, running: false } }, 'error', { key: 'genFailed', message: action.message });
 
     case 'DATASET_IMPORTED': {
       const next = resetForNewDataset(state, {
@@ -215,18 +215,18 @@ export function appReducer(state: AppState, action: Action): AppState {
         seed: null,
         createdAt: Date.now(),
       });
-      const skipped = action.skipped ? ` ${fmtInt(action.skipped)} invalid rows skipped.` : '';
-      return withLog(
-        { ...next, generation: idleJob },
-        action.skipped ? 'warn' : 'success',
-        `Loaded ${fmtInt(action.samples.length)} sequences from "${action.fileName}" (${countByClass(action.samples)}).${skipped}`,
-      );
+      return withLog({ ...next, generation: idleJob }, action.skipped ? 'warn' : 'success', {
+        key: 'imported',
+        count: action.samples.length,
+        file: action.fileName,
+        counts: countByClass(action.samples),
+        skipped: action.skipped,
+      });
     }
 
     case 'CLASS_TOGGLED': {
       const selected = { ...state.selectedClasses, [action.cls]: !state.selectedClasses[action.cls] };
-      const verb = selected[action.cls] ? 'included in' : 'excluded from';
-      return withLog({ ...state, selectedClasses: selected }, 'info', `${CLASS_SPECS[action.cls].displayName} ${verb} the training set.`);
+      return withLog({ ...state, selectedClasses: selected }, 'info', { key: 'classToggled', cls: action.cls, included: selected[action.cls] });
     }
 
     case 'TRAIN_STARTED': {
@@ -246,18 +246,25 @@ export function appReducer(state: AppState, action: Action): AppState {
           },
         },
         'info',
-        `Training started on ${fmtInt(action.sampleCount)} sequences (${classNames(action.classes)}): ` +
-          `${fmtInt(c.iterations)} epochs, learning rate ${c.learningRate}, error threshold ${c.errorThresh}, ` +
-          `hidden layers [${c.hiddenLayers.join(', ')}], test share ${fmtPct(c.testRatio, 0)}.`,
+        {
+          key: 'trainStarted',
+          count: action.sampleCount,
+          classes: action.classes,
+          iterations: c.iterations,
+          learningRate: c.learningRate,
+          errorThresh: c.errorThresh,
+          hiddenLayers: c.hiddenLayers,
+          testRatio: c.testRatio,
+        },
       );
     }
 
     case 'TRAIN_SPLIT':
-      return withLog(
-        { ...state, training: { ...state.training, trainCount: action.trainCount, testCount: action.testCount } },
-        'info',
-        `Stratified split: ${fmtInt(action.trainCount)} training / ${fmtInt(action.testCount)} test sequences.`,
-      );
+      return withLog({ ...state, training: { ...state.training, trainCount: action.trainCount, testCount: action.testCount } }, 'info', {
+        key: 'trainSplit',
+        trainCount: action.trainCount,
+        testCount: action.testCount,
+      });
 
     case 'TRAIN_PROGRESS':
       if (!state.training.running) return state;
@@ -287,46 +294,36 @@ export function appReducer(state: AppState, action: Action): AppState {
         },
       };
       if (o.status === 'cancelled') {
-        return withLog(
-          { ...state, training },
-          'warn',
-          `Training cancelled at epoch ${fmtInt(o.finalIteration)} (error ${fmtNum(o.finalError, 5)}); previous model kept.`,
-        );
+        return withLog({ ...state, training }, 'warn', { key: 'trainCancelled', epoch: o.finalIteration, error: o.finalError });
       }
       if (o.status === 'diverged' || !o.model || !o.evaluation) {
-        return withLog(
-          { ...state, training },
-          'error',
-          `Training diverged at epoch ${fmtInt(o.finalIteration)} (error became NaN). Lower the learning rate and try again.`,
-        );
+        return withLog({ ...state, training }, 'error', { key: 'trainDiverged', epoch: o.finalIteration });
       }
-      const stop = o.stoppedEarly
-        ? `stopped early at epoch ${fmtInt(o.finalIteration)} (error below ${action.config.errorThresh})`
-        : `ran all ${fmtInt(o.finalIteration)} epochs`;
       const next: AppState = {
         ...state,
         training,
         model: { json: o.model, outcome: o, config: action.config, classes: action.classes, trainedAt: Date.now() },
         inference: { ...state.inference, result: null },
       };
-      return withLog(
-        next,
-        'success',
-        `Training finished: ${stop}, final error ${fmtNum(o.finalError, 5)}. ` +
-          `Train ${fmtDuration(o.trainMs)}, evaluation ${fmtDuration(o.evalMs)}. ` +
-          `Test accuracy ${fmtPct(o.evaluation.accuracy)} (${o.evaluation.correct}/${o.evaluation.total}).`,
-      );
+      return withLog(next, 'success', {
+        key: 'trainFinished',
+        stoppedEarly: o.stoppedEarly,
+        epoch: o.finalIteration,
+        errorThresh: action.config.errorThresh,
+        finalError: o.finalError,
+        trainMs: o.trainMs,
+        evalMs: o.evalMs,
+        accuracy: o.evaluation.accuracy,
+        correct: o.evaluation.correct,
+        total: o.evaluation.total,
+      });
     }
 
     case 'TRAIN_CANCEL_FORCED':
-      return withLog(
-        { ...state, training: { ...state.training, running: false } },
-        'warn',
-        'Training worker did not respond to cancel in time and was restarted.',
-      );
+      return withLog({ ...state, training: { ...state.training, running: false } }, 'warn', { key: 'trainCancelForced' });
 
     case 'TRAIN_FAILED':
-      return withLog({ ...state, training: { ...state.training, running: false } }, 'error', `Training failed: ${action.message}`);
+      return withLog({ ...state, training: { ...state.training, running: false } }, 'error', { key: 'trainFailed', message: action.message });
 
     case 'INFERENCE_INPUT_CHANGED': {
       const input = [...state.inference.input] as InferenceState['input'];
@@ -338,7 +335,7 @@ export function appReducer(state: AppState, action: Action): AppState {
       return withLog(
         { ...state, inference: { input: action.rr.map(String) as InferenceState['input'], expected: action.expected, result: null } },
         'info',
-        `Inference input filled from ${action.source}: [${action.rr.join(', ')}] ms.`,
+        { key: 'inferencePreset', rr: action.rr, source: action.source },
       );
 
     case 'PREDICTED': {
@@ -346,8 +343,7 @@ export function appReducer(state: AppState, action: Action): AppState {
       return withLog(
         { ...state, inference: { ...state.inference, result: { rr: action.rr, prediction: p, elapsedMs: action.elapsedMs } } },
         'success',
-        `Classified [${action.rr.join(', ')}] ms as ${CLASS_SPECS[p.label].displayName} ` +
-          `(confidence ${fmtPct(p.confidence)}) in ${fmtDuration(action.elapsedMs)}.`,
+        { key: 'predicted', rr: action.rr, label: p.label, confidence: p.confidence, elapsedMs: action.elapsedMs },
       );
     }
 

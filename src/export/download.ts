@@ -21,3 +21,10 @@ export function timestampedName(base: string, ext: string): string {
   const p = (n: number) => String(n).padStart(2, '0');
   return `${base}-${d.getFullYear()}${p(d.getMonth() + 1)}${p(d.getDate())}-${p(d.getHours())}${p(d.getMinutes())}${p(d.getSeconds())}.${ext}`;
 }
+
+/** Saves text under a timestamped name and returns that name (for the log). */
+export function saveTextFile(text: string, base: string, ext: string, mime: string): string {
+  const name = timestampedName(base, ext);
+  downloadText(text, name, mime);
+  return name;
+}

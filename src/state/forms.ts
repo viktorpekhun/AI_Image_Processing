@@ -1,7 +1,8 @@
 import { RHYTHM_CLASSES, RR_DOMAIN, type RhythmClass, type RRSequence, type Sample } from '../domain/classes';
 import type { GenerateOptions } from '../domain/generator';
 import type { TrainConfig } from '../domain/training';
-import { errorOf, parseDecimal, parseInteger, parseLayers } from '../lib/validation';
+import type { Blocker } from '../i18n/messages';
+import { errorOf, parseDecimal, parseInteger, parseLayers, type FieldError } from '../lib/validation';
 import type { DatasetInfo, GenField, InferenceState, TrainField } from './appReducer';
 
 export const LIMITS = {
@@ -19,14 +20,15 @@ export const MIN_RECOMMENDED_SAMPLES = 251;
 
 export interface GenFormResult {
   options: GenerateOptions | null;
-  errors: Partial<Record<GenField, string>>;
+  errors: Partial<Record<GenField, FieldError>>;
   total: number;
-  formError?: string;
-  warning?: string;
+  formError?: 'noSequences';
+  /** Total is at or below the assignment's 250-sequence minimum. */
+  belowMinimum?: boolean;
 }
 
 export function parseGenForm(form: Record<GenField, string>): GenFormResult {
-  const errors: Partial<Record<GenField, string>> = {};
+  const errors: Partial<Record<GenField, FieldError>> = {};
   const perClass = {} as Record<RhythmClass, number>;
   let total = 0;
   for (const c of RHYTHM_CLASSES) {
@@ -40,14 +42,13 @@ export function parseGenForm(form: Record<GenField, string>): GenFormResult {
   if (!seed.ok) errors.seed = seed.error;
 
   if (Object.keys(errors).length > 0 || !seed.ok) return { options: null, errors, total };
-  if (total === 0) return { options: null, errors, total, formError: 'Enter at least one sequence to generate.' };
-  const warning = total < MIN_RECOMMENDED_SAMPLES ? `The task requires more than 250 sequences (currently ${total}).` : undefined;
-  return { options: { perClass, seed: seed.value }, errors, total, warning };
+  if (total === 0) return { options: null, errors, total, formError: 'noSequences' };
+  return { options: { perClass, seed: seed.value }, errors, total, belowMinimum: total < MIN_RECOMMENDED_SAMPLES };
 }
 
 export interface TrainFormResult {
   config: Omit<TrainConfig, 'seed'> | null;
-  errors: Partial<Record<TrainField, string>>;
+  errors: Partial<Record<TrainField, FieldError>>;
 }
 
 export function parseTrainForm(form: Record<TrainField, string>): TrainFormResult {
@@ -56,7 +57,7 @@ export function parseTrainForm(form: Record<TrainField, string>): TrainFormResul
   const errorThresh = parseDecimal(form.errorThresh, LIMITS.errorThresh);
   const testRatio = parseDecimal(form.testRatio, LIMITS.testRatio);
   const hiddenLayers = parseLayers(form.hiddenLayers, LIMITS.layers);
-  const errors: Partial<Record<TrainField, string>> = {
+  const errors: Partial<Record<TrainField, FieldError | undefined>> = {
     iterations: errorOf(iterations),
     learningRate: errorOf(learningRate),
     errorThresh: errorOf(errorThresh),
@@ -78,7 +79,7 @@ export function parseTrainForm(form: Record<TrainField, string>): TrainFormResul
 
 export interface InferenceFormResult {
   rr: RRSequence | null;
-  errors: (string | undefined)[];
+  errors: (FieldError | undefined)[];
 }
 
 export function parseInferenceForm(input: InferenceState['input']): InferenceFormResult {
@@ -93,19 +94,19 @@ export function parseInferenceForm(input: InferenceState['input']): InferenceFor
 export interface TrainingSelection {
   samples: Sample[];
   classes: RhythmClass[];
-  /** Human-readable reasons why training cannot start. */
-  blockers: string[];
+  /** Reasons why training cannot start (empty when it can). */
+  blockers: Blocker[];
 }
 
 export function selectTrainingData(dataset: DatasetInfo | null, selectedClasses: Record<RhythmClass, boolean>): TrainingSelection {
   const classes = RHYTHM_CLASSES.filter((c) => selectedClasses[c]);
-  if (!dataset) return { samples: [], classes, blockers: ['Generate or load a dataset first (step 1).'] };
+  if (!dataset) return { samples: [], classes, blockers: [{ code: 'noDataset' }] };
   const samples = dataset.samples.filter((s) => selectedClasses[s.label]);
-  const blockers: string[] = [];
+  const blockers: Blocker[] = [];
   const present = classes.filter((c) => samples.some((s) => s.label === c));
-  if (present.length < 2) blockers.push('Select at least two classes that contain data (step 2).');
+  if (present.length < 2) blockers.push({ code: 'needTwoClasses' });
   for (const c of present) {
-    if (samples.filter((s) => s.label === c).length < 2) blockers.push(`Class "${c}" needs at least 2 sequences for a train/test split.`);
+    if (samples.filter((s) => s.label === c).length < 2) blockers.push({ code: 'classTooSmall', cls: c });
   }
   return { samples, classes: present, blockers };
 }
