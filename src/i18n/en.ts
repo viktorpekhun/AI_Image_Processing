@@ -191,7 +191,7 @@ export const en = {
     epochs: 'Epochs (max)',
     epochsHint: 'More epochs, lower error, longer run.',
     learningRate: 'Learning rate',
-    learningRateHint: '0.001–1. Too high diverges.',
+    learningRateHint: '0.001–0.99. Too high diverges.',
     errorThresh: 'Error threshold',
     errorThreshHint: 'Stops early below this error.',
     testRatio: 'Test set share',

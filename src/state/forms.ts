@@ -9,7 +9,8 @@ export const LIMITS = {
   perClass: { min: 0, max: 50_000 },
   seed: { min: 0, max: 2_147_483_647 },
   iterations: { min: 1, max: 100_000 },
-  learningRate: { min: 0.001, max: 1 },
+  // brain.js rejects learningRate >= 1 ("out of normal training range").
+  learningRate: { min: 0.001, max: 0.99 },
   errorThresh: { min: 0.0001, max: 0.5 },
   testRatio: { min: 0.05, max: 0.5 },
   layers: { maxLayers: 4, maxNeurons: 64 },

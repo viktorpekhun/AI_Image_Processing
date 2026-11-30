@@ -15,6 +15,24 @@ npm run preview    # serve the production build
 
 Requires Node 20.19+ or 22.12+. `.npmrc` sets `legacy-peer-deps=true` so brain.js's optional `gpu.js` peer (and its native `gl` addon) is not installed — the app only uses the CPU network.
 
+On Windows, `run.bat` starts the app without Node.js when `dist/` already exists (it serves it with `scripts/serve.ps1`, a small PowerShell web server); otherwise it installs dependencies and builds first. Options: `--rebuild`, `--port 4174`, `--no-browser`.
+
+## Tests
+
+```bash
+npm test           # unit + integration tests (Vitest, tests/unit)
+npm run test:e2e   # end-to-end tests in the installed Microsoft Edge (Playwright, tests/e2e)
+npm run test:all   # typecheck + both suites
+```
+
+## Submission archive
+
+```powershell
+powershell -ExecutionPolicy Bypass -File scripts\package-submission.ps1 -Group <group> -Surname <surname> -Name <name> -Subject <subject>
+```
+
+Builds the app and creates `submission\<Group>.<Year>.<Surname>_<Name>.<Subject>.zip` with the folders `Звіт` (docs\*.docx), `Аплікація` (the project with `dist\` and `run.bat`) and `Інструкція` (docs\Інструкція_запуску.docx).
+
 ## Tech stack
 
 React 19 + TypeScript 5.9 + Vite 8 · brain.js 2.0.0-beta.24 · Web Workers (module workers) · Recharts · Tailwind CSS 4.

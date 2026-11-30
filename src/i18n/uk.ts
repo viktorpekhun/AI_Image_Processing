@@ -187,7 +187,7 @@ export const uk: Messages = {
     epochs: 'Епох (макс.)',
     epochsHint: 'Що більше епох, то менша похибка й довше навчання.',
     learningRate: 'Швидкість навчання',
-    learningRateHint: '0,001–1. Завелика розходиться.',
+    learningRateHint: '0,001–0,99. Завелика розходиться.',
     errorThresh: 'Поріг похибки',
     errorThreshHint: 'Зупинка, щойно похибка стане меншою.',
     testRatio: 'Частка тестової вибірки',

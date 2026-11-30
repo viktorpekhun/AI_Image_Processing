@@ -17,10 +17,12 @@ export function stratifiedSplit(samples: readonly Sample[], testRatio: number, s
       rng,
     );
     if (group.length === 0) continue;
-    // Keep at least one training sample for every class that is present.
-    const testCount = Math.min(group.length - 1, Math.round(group.length * testRatio));
-    test.push(...group.slice(0, testCount));
-    train.push(...group.slice(testCount));
+    // Every class with 2+ samples gets at least one test and one training sample; rounding alone
+    // gave an empty test set for small classes (2 × 0.2 → 0) and a meaningless "0 of 0" accuracy.
+    const testCount = group.length < 2 ? 0 : Math.min(group.length - 1, Math.max(1, Math.round(group.length * testRatio)));
+    // Plain loops: push(...array) passes every item as an argument and overflows the
+    // call stack for very large classes (e.g. an imported file with 200 000+ sequences).
+    for (let i = 0; i < group.length; i++) (i < testCount ? test : train).push(group[i]!);
   }
   return { train: shuffle(train, rng), test: shuffle(test, rng) };
 }
